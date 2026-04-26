@@ -6,6 +6,8 @@ AI-powered product listing generator built with AWS Bedrock + Stripe usage-based
 
 **Stack:** React (Vite) · Python Lambda · Amazon Bedrock · Amazon Cognito · Amazon DynamoDB · Stripe
 
+**Draft architecture and flow:** https://jillianchi.github.io/ubb-ai/ARCHITECTURE.html
+
 ---
 
 ## Status and what's next
@@ -14,9 +16,9 @@ This repo is the **solution branch** (WIP) — the working reference implementat
 
 ```
 1. Complete solution (this repo)   ← we are here
-   - Replace Bedrock + Cognito stubs (AWS to complete)
-   - Wire frontend API calls + end-to-end test (Stripe to complete)
-2. Starter branch                  — strip implementations, keep scaffolding
+   - Replace Bedrock + Cognito stubs (AWS)
+   - Wire frontend API calls + end-to-end test (Stripe)
+2. Starter branch                  — stripe implementations, keep scaffolding
 3. Claude Code spec prompts        — one prompt per workshop step, written against the delta
 ```
 
