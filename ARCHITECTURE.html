@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ListingBot — Architecture</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #faf9f7;
+  --text: #111;
+  --muted: #aaa;
+  --border: #e8e4de;
+  --accent: #635BFF;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--bg);
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ── 4-slide deck ── */
+.deck {
+  display: flex;
+  width: 400vw;
+  height: 100vh;
+  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.slide {
+  width: 100vw;
+  height: 100vh;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+/* ── Top bar ── */
+.bar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+  z-index: 50;
+  pointer-events: none;
+}
+.bar-brand { font-size: 13px; font-weight: 700; color: var(--text); }
+.bar-page  { font-size: 11px; color: var(--muted); font-weight: 500; }
+
+/* ── Slide 1: Architecture ── */
+.slide-arch {
+  background: #fff;
+}
+.slide-arch img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* ── Flow slides ── */
+.slide-flow {
+  background: var(--bg);
+  padding: 56px 52px 20px;
+  display: flex;
+  flex-direction: column;
+}
+
+.flow-header {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 20px;
+  flex-shrink: 0;
+}
+.flow-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+}
+.flow-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.3px;
+}
+
+/* Diagram fills remaining height */
+.flow-diagram {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.flow-diagram .mermaid {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.flow-diagram .mermaid svg {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* ── Nav ── */
+.nav {
+  position: fixed;
+  top: 50%; transform: translateY(-50%);
+  z-index: 100;
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,0.85);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; color: #666;
+  transition: all 0.15s;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+.nav:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+.nav:disabled { opacity: 0; pointer-events: none; }
+#prev { left: 16px; }
+#next { right: 16px; }
+
+/* ── Dots ── */
+.dots {
+  position: fixed;
+  bottom: 18px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 6px; z-index: 100;
+}
+.dot {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: #d0cbc4; cursor: pointer;
+  transition: all 0.2s;
+}
+.dot.on { background: var(--accent); width: 16px; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <span class="bar-brand">ListingBot</span>
+  <span class="bar-page" id="bar-page">Architecture</span>
+</div>
+
+<div class="deck" id="deck">
+
+  <!-- Slide 1: Architecture -->
+  <div class="slide slide-arch">
+    <img src="architecture.svg" alt="ListingBot Architecture">
+  </div>
+
+  <!-- Slide 2: Flow 01 -->
+  <div class="slide slide-flow">
+    <div class="flow-header">
+      <span class="flow-label">Flow 01</span>
+      <span class="flow-title">New customer — first session</span>
+    </div>
+    <div class="flow-diagram">
+      <div class="mermaid">
+sequenceDiagram
+  actor User
+  participant FE as React App
+  participant λ as Lambda
+  participant Stripe
+  participant BR as Bedrock
+
+  User->>FE: Sign up via Cognito
+  FE->>λ: POST /checkout + JWT
+  Note over λ: get_user() → no stripeCustomerId
+  λ->>Stripe: Customer.create()
+  Stripe-->>λ: cus_xxx
+  λ->>Stripe: POST /v2/billing/profiles
+  λ->>Stripe: POST /v2/billing/cadences
+  λ->>Stripe: POST /v2/billing/intents
+  λ->>Stripe: /intents/{id}/reserve + commit
+  Note right of Stripe: Subscribed to Pricing Plan ✓
+  λ->>λ: update_user(stripeCustomerId)
+  λ->>Stripe: checkout.Session.create()
+  Note right of Stripe: price_data · off_session<br/>adaptive_pricing
+  Stripe-->>λ: {url}
+  λ-->>FE: {url}
+  FE->>Stripe: Redirect → Customer pays
+  Stripe->>λ: POST /webhook checkout.session.completed
+  λ->>Stripe: CreditGrant.create(amount_cents)
+  λ->>Stripe: PaymentIntent.retrieve() → save card
+  λ->>λ: update_user(stripePaymentMethodId)
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide 3: Flow 02 -->
+  <div class="slide slide-flow">
+    <div class="flow-header">
+      <span class="flow-label">Flow 02</span>
+      <span class="flow-title">Customer generates a listing</span>
+    </div>
+    <div class="flow-diagram">
+      <div class="mermaid">
+sequenceDiagram
+  actor User
+  participant FE as React App
+  participant λ as Lambda
+  participant Stripe
+  participant BR as Bedrock
+
+  User->>FE: Describe product → Generate
+  FE->>λ: POST /generate {description, style}
+  λ->>λ: get_user() → customer_id + autoReload
+  λ->>Stripe: CreditBalanceSummary.retrieve()
+  Stripe-->>λ: {balance: 1000¢}
+  Note over λ: balance > 0 ✓ proceed
+  λ->>BR: bedrock.invoke_model(BEDROCK_MODEL_ID)
+  Note right of BR: TODO (AWS Module)
+  BR-->>λ: {listing, input_tokens, output_tokens}
+  λ->>Stripe: MeterEvent.create(token_type: input)
+  λ->>Stripe: MeterEvent.create(token_type: output)
+  Note right of Stripe: Pricing Plan draws down<br/>Credit Grant automatically
+  λ->>λ: _save_listing() → DynamoDB
+  λ-->>FE: {listingId, listing, balanceCents}
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide 4: Flow 03 -->
+  <div class="slide slide-flow">
+    <div class="flow-header">
+      <span class="flow-label">Flow 03</span>
+      <span class="flow-title">Auto-reload fires during generate</span>
+    </div>
+    <div class="flow-diagram">
+      <div class="mermaid">
+sequenceDiagram
+  actor User
+  participant FE as React App
+  participant λ as Lambda
+  participant Stripe
+  participant BR as Bedrock
+
+  User->>FE: Describe product → Generate
+  FE->>λ: POST /generate {description, style}
+  λ->>λ: get_user() → autoReload.enabled ✓
+  λ->>Stripe: CreditBalanceSummary.retrieve()
+  Stripe-->>λ: {balance: 80¢}
+  Note over λ: 80¢ < threshold → _trigger_auto_reload()
+  λ->>Stripe: PaymentIntent.create(off_session: True, confirm: True)
+  Note right of Stripe: Charges saved card silently.<br/>No customer action needed.
+  Stripe-->>λ: {status: succeeded}
+  λ->>Stripe: CreditGrant.create(reloadCents)
+  λ->>Stripe: CreditBalanceSummary.retrieve()
+  Stripe-->>λ: {balance: 1080¢} ✓
+  Note over λ,BR: ↓ Same as Flow 02 from here
+  λ->>BR: bedrock.invoke_model(BEDROCK_MODEL_ID)
+  Note right of BR: TODO (AWS Module)
+  BR-->>λ: {listing, input_tokens, output_tokens}
+  λ->>Stripe: MeterEvent.create(token_type: input)
+  λ->>Stripe: MeterEvent.create(token_type: output)
+  Note right of Stripe: Pricing Plan draws down<br/>Credit Grant automatically
+  λ->>λ: _save_listing() → DynamoDB
+  λ-->>FE: {listingId, listing, balanceCents}
+      </div>
+    </div>
+  </div>
+
+
+</div>
+
+<button class="nav" id="prev" onclick="go(-1)" disabled>←</button>
+<button class="nav" id="next" onclick="go(1)">→</button>
+
+<div class="dots">
+  <div class="dot on" onclick="goTo(0)"></div>
+  <div class="dot" onclick="goTo(1)"></div>
+  <div class="dot" onclick="goTo(2)"></div>
+  <div class="dot" onclick="goTo(3)"></div>
+</div>
+
+<script>
+mermaid.initialize({
+  startOnLoad: true,
+  theme: 'base',
+  themeVariables: {
+    background: 'transparent',
+    primaryColor: '#eef2ff',
+    primaryTextColor: '#1e1b4b',
+    primaryBorderColor: '#c7d2fe',
+    lineColor: '#6366f1',
+    secondaryColor: 'transparent',
+    tertiaryColor: 'transparent',
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    fontSize: '13px',
+    actorBkg: '#f8f7ff',
+    actorBorder: '#c7d2fe',
+    actorTextColor: '#1e1b4b',
+    actorLineColor: '#e0e7ff',
+    signalColor: '#4f46e5',
+    signalTextColor: '#1e1b4b',
+    labelBoxBkgColor: 'transparent',
+    labelBoxBorderColor: 'transparent',
+    labelTextColor: '#374151',
+    loopTextColor: '#374151',
+    noteBorderColor: '#fbbf24',
+    noteBkgColor: '#fef9c3',
+    noteTextColor: '#78350f',
+    activationBorderColor: '#6366f1',
+    activationBkgColor: '#eef2ff'
+  },
+  sequence: {
+    useMaxWidth: true,
+    wrap: false,
+    messageMargin: 22,
+    mirrorActors: false,
+    actorMargin: 80,
+    width: 180,
+    height: 34,
+    boxMargin: 10
+  }
+});
+
+// After Mermaid renders, make each SVG fill its container
+function fitDiagrams() {
+  document.querySelectorAll('.flow-diagram .mermaid svg').forEach(svg => {
+    // Ensure viewBox is set
+    const w = parseFloat(svg.getAttribute('width') || svg.style.width);
+    const h = parseFloat(svg.getAttribute('height') || svg.style.height);
+    if (w && h && !svg.getAttribute('viewBox')) {
+      svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    }
+    // Make it scale to fill the container
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    svg.removeAttribute('width');
+    svg.removeAttribute('height');
+    svg.style.width = '100%';
+    svg.style.height = '100%';
+  });
+}
+
+// Run after Mermaid is done
+setTimeout(fitDiagrams, 800);
+// Also run on window resize
+window.addEventListener('resize', fitDiagrams);
+
+// Navigation
+const pages = ['Architecture', 'Flow 01 — New Customer', 'Flow 02 — Generate Listing', 'Flow 03 — Auto-reload'];
+let cur = 0;
+const total = 4;
+
+function go(dir) { goTo(cur + dir); }
+
+function goTo(n) {
+  cur = Math.max(0, Math.min(total - 1, n));
+  document.getElementById('deck').style.transform = `translateX(-${cur * 25}%)`;
+  document.getElementById('prev').disabled = cur === 0;
+  document.getElementById('next').disabled = cur === total - 1;
+  document.getElementById('bar-page').textContent = pages[cur];
+  document.querySelectorAll('.dot').forEach((d, i) => d.classList.toggle('on', i === cur));
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') go(1);
+  if (e.key === 'ArrowLeft'  || e.key === 'ArrowUp')   go(-1);
+});
+</script>
+</body>
+</html>

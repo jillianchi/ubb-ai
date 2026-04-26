@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+*.egg-info/
+
+# Environment — never commit API keys
+backend/.env
+.env
+
+# Node
+node_modules/
+dist/
+
+# macOS
+.DS_Store
+
+# Claude Code — internal only
+.claude/
+memory/

@@ -1,0 +1,140 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: ListingBot Backend — Lambda + DynamoDB
+
+Globals:
+  Function:
+    Timeout: 30
+    Runtime: python3.12
+    Architectures: [arm64]  # Graviton2 — ~20% cheaper than x86
+
+Parameters:
+  FrontendUrl:
+    Type: String
+    Default: "http://localhost:5173"
+    Description: CloudFront or local URL of the React frontend (used for CORS + Checkout redirects)
+
+  # ── Stripe keys (stored in SSM Parameter Store, NOT hardcoded) ────────────
+  # Workshop setup:
+  #   aws ssm put-parameter --name /listingbot/stripe/secret-key --value "sk_test_..." --type SecureString
+  #   aws ssm put-parameter --name /listingbot/stripe/webhook-secret --value "whsec_..." --type SecureString
+  #   aws ssm put-parameter --name /listingbot/stripe/price-id-50 --value "price_..." --type SecureString
+  #   ... (repeat for 200 and 500)
+  StripeSecretKey:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /listingbot/stripe/secret-key
+
+  StripeWebhookSecret:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /listingbot/stripe/webhook-secret
+
+  StripePriceId50:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /listingbot/stripe/price-id-50
+
+  StripePriceId200:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /listingbot/stripe/price-id-200
+
+  StripePriceId500:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /listingbot/stripe/price-id-500
+
+  StripeMeterEventName:
+    Type: String
+    Default: listing_tokens
+    Description: Must match the event name of the Billing Meter you create in Stripe Dashboard
+
+  CognitoUserPoolId:
+    Type: String
+    Default: ""
+    Description: Cognito User Pool ID (set after the AWS module creates the pool)
+
+Resources:
+
+  # ── Lambda function ─────────────────────────────────────────────────────────
+  ListingBotFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: app.handler
+      # Lambda Function URL — no API Gateway needed, lower latency, simpler setup
+      FunctionUrlConfig:
+        AuthType: NONE
+        Cors:
+          AllowOrigins:
+            - !Ref FrontendUrl
+          AllowMethods: ["GET", "POST", "OPTIONS"]
+          AllowHeaders: ["Content-Type", "Authorization", "X-User-Id"]
+      Environment:
+        Variables:
+          DYNAMODB_TABLE: !Ref UsersTable
+          DYNAMODB_LISTINGS_TABLE: !Ref ListingsTable
+          FRONTEND_URL: !Ref FrontendUrl
+          STRIPE_SECRET_KEY: !Ref StripeSecretKey
+          STRIPE_WEBHOOK_SECRET: !Ref StripeWebhookSecret
+          STRIPE_PRICE_ID_50: !Ref StripePriceId50
+          STRIPE_PRICE_ID_200: !Ref StripePriceId200
+          STRIPE_PRICE_ID_500: !Ref StripePriceId500
+          STRIPE_METER_EVENT_NAME: !Ref StripeMeterEventName
+          COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ListingsTable
+        # Bedrock: allow calling Claude Sonnet 4.6
+        - Statement:
+            Effect: Allow
+            Action: bedrock:InvokeModel
+            Resource: "arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-4-6-*"
+
+  # ── DynamoDB: users ─────────────────────────────────────────────────────────
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: listingbot-users
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId          # Cognito sub (primary key)
+          AttributeType: S
+        - AttributeName: stripeCustomerId  # Stripe cus_xxx (GSI for webhook lookups)
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: stripeCustomerId-index
+          KeySchema:
+            - AttributeName: stripeCustomerId
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  # ── DynamoDB: listings ───────────────────────────────────────────────────────
+  ListingsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: listingbot-listings
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: listingId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: listingId
+          KeyType: RANGE
+
+Outputs:
+  ApiUrl:
+    Description: "Lambda Function URL — set this as VITE_API_URL in the frontend .env"
+    Value: !GetAtt ListingBotFunctionUrl.FunctionUrl
+
+  UsersTableName:
+    Value: !Ref UsersTable
+
+  ListingsTableName:
+    Value: !Ref ListingsTable
